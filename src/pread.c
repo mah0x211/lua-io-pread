@@ -137,10 +137,17 @@ static int pread_lua(lua_State *L)
     } else if ((fp = tofile(L, 1))) {
         fd = fileno(fp);
     }
+    // NOTE: -1 represents an omitted (none or nil) nbytes or offset. explicitly
+    // negative values are invalid as they are in pread(2).
     nbyte  = lauxh_optinteger(L, 2, -1);
     offset = lauxh_optinteger(L, 3, -1);
 
-    if (nbyte == 0) {
+    if ((nbyte < 0 && !lua_isnoneornil(L, 2)) ||
+        (offset < 0 && !lua_isnoneornil(L, 3))) {
+        lua_pushnil(L);
+        lua_errno_new(L, EINVAL, "pread");
+        return 2;
+    } else if (nbyte == 0) {
         // ignore zero
         lua_pushnil(L);
         return 1;
@@ -189,7 +196,7 @@ static int pread_lua(lua_State *L)
         lua_pushboolean(L, 1);
         return 3;
     } else {
-        // NOTE: if nbyte is negative, it means to read until EOF. so, calculate
+        // NOTE: if nbyte is omitted, it means to read until EOF. so, calculate
         // the remaining bytes from offset to EOF and use it as nbyte.
         remain = st.st_size - offset;
         if (nbyte < 0 || nbyte > remain) {

@@ -161,6 +161,39 @@ function testcase.pread_reads_non_regular_file()
     assert.match(err, 'nbytes is required for a non-regular file')
 end
 
+function testcase.pread_fails_on_negative_arguments()
+    local f = assert(io.tmpfile())
+    f:write('hello pread world')
+    f:seek('set', 0)
+
+    -- test that explicitly negative nbytes or offset returns EINVAL
+    local function fails_with_einval(...)
+        local s, err, again = pread(f, ...)
+        assert.is_nil(s)
+        assert.is_nil(again)
+        assert.re_match(err, 'EINVAL.+pread')
+    end
+    fails_with_einval(5, -1)
+    fails_with_einval(-1)
+    fails_with_einval(-1, 0)
+    fails_with_einval(0, -1)
+
+    -- test that nil is treated as omitted
+    local s, err, again = pread(f, 5, nil)
+    f:close()
+    assert.is_nil(err)
+    assert.is_nil(again)
+    assert.equal(s, 'hello')
+
+    -- test that negative nbytes returns EINVAL for a non-regular file too
+    f = assert(io.open('/dev/zero', 'r'))
+    s, err, again = pread(f, -5, 0)
+    f:close()
+    assert.is_nil(s)
+    assert.is_nil(again)
+    assert.re_match(err, 'EINVAL.+pread')
+end
+
 function testcase.pread_fails_on_write_only_descriptor()
     local name = os.tmpname()
     local f = assert(io.open(name, 'w'))
