@@ -30,6 +30,8 @@ read nbytes of data from the specified position in the file without modifying th
 - `nbytes:integer`: number of bytes to read. if omitted, then read all data from the specified position. it is required if `f` is not a regular file, because the amount of data in such a file is unknown.
 - `offset:integer`: the position in the file to read from. if omitted, then read from the current position.
 
+if `nbytes` or `offset` is negative, then return `nil` and an `EINVAL` error, as `pread(2)` does for a negative offset.
+
 **NOTE:** the amount of data in a regular file is taken from its size reported by `fstat`. a file whose size is not its data length, such as a file in Linux procfs (its size is `0`), cannot be read correctly.
 
 **Returns**
