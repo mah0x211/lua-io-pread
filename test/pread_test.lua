@@ -116,6 +116,36 @@ function testcase.pread_fails_on_closed_file()
     assert.is_nil(again)
 end
 
+function testcase.pread_follows_stdio_buffer_of_file()
+    local name = os.tmpname()
+    local f = assert(io.open(name, 'w'))
+    f:write('0123456789')
+    f:close()
+
+    -- test that omitted offset means the stream position after buffered reads
+    f = assert(io.open(name, 'r'))
+    assert.equal(f:read(2), '01')
+    local s, err, again = pread(f, 3)
+    assert.is_nil(err)
+    assert.is_nil(again)
+    assert.equal(s, '234')
+
+    -- test that the stream position is not changed
+    assert.equal(f:seek('cur'), 2)
+    assert.equal(f:read(2), '23')
+    f:close()
+
+    -- test that data written to the stream but not yet flushed is read
+    f = assert(io.open(name, 'w+'))
+    f:write('abc')
+    s, err, again = pread(f, 3, 0)
+    f:close()
+    os.remove(name)
+    assert.is_nil(err)
+    assert.is_nil(again)
+    assert.equal(s, 'abc')
+end
+
 function testcase.pread_fails_on_write_only_descriptor()
     local name = os.tmpname()
     local f = assert(io.open(name, 'w'))

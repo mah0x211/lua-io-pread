@@ -149,6 +149,14 @@ static int pread_lua(lua_State *L)
         lua_pushnil(L);
         lua_errno_new(L, EBADF, "pread");
         return 2;
+    } else if (fp && fflush(fp) != 0) {
+        // NOTE: flushing the stream writes the buffered data and moves the
+        // file offset of the descriptor to the stream position, so that pread
+        // reads the data written so far and the current position matches the
+        // position seen from Lua.
+        lua_pushnil(L);
+        lua_errno_new(L, errno, "fflush");
+        return 2;
     }
 
     if (offset < 0) {

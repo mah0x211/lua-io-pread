@@ -26,7 +26,7 @@ read nbytes of data from the specified position in the file without modifying th
 
 **Parameters**
 
-- `f:file*|integer`: lua file object or file descriptor.
+- `f:file*|integer`: lua file object or file descriptor. a lua file object is flushed before reading, so that the data written to it is read and the current position is its stream position.
 - `nbytes:integer`: number of bytes to read. if omitted, then read all data from the specified position.
 - `offset:integer`: the position in the file to read from. if omitted, then read from the current position.
 
