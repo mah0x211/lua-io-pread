@@ -174,18 +174,27 @@ static int pread_lua(lua_State *L)
         lua_pushnil(L);
         lua_errno_new(L, errno, "fstat");
         return 2;
+    } else if (!S_ISREG(st.st_mode)) {
+        // NOTE: st_size is the data length only for regular files. for other
+        // files, the amount of data to read is unknown, so nbyte is required
+        // and used as given.
+        if (nbyte < 0) {
+            return lauxh_argerror(L, 2,
+                                  "nbytes is required for a non-regular file");
+        }
     } else if (offset > st.st_size) {
         // reached to EOF
         lua_pushnil(L);
         lua_pushnil(L);
         lua_pushboolean(L, 1);
         return 3;
-    }
-    // NOTE: if nbyte is negative, it means to read until EOF. so, calculate the
-    // remaining bytes from offset to EOF and use it as nbyte.
-    remain = st.st_size - offset;
-    if (nbyte < 0 || nbyte > remain) {
-        nbyte = remain;
+    } else {
+        // NOTE: if nbyte is negative, it means to read until EOF. so, calculate
+        // the remaining bytes from offset to EOF and use it as nbyte.
+        remain = st.st_size - offset;
+        if (nbyte < 0 || nbyte > remain) {
+            nbyte = remain;
+        }
     }
 
     // keep the file descriptor at the top of the stack to avoid GC

@@ -146,6 +146,21 @@ function testcase.pread_follows_stdio_buffer_of_file()
     assert.equal(s, 'abc')
 end
 
+function testcase.pread_reads_non_regular_file()
+    local f = assert(io.open('/dev/zero', 'r'))
+
+    -- test that nbytes is used as given when st_size is not the data length
+    local s, err, again = pread(f, 10, 0)
+    assert.is_nil(err)
+    assert.is_nil(again)
+    assert.equal(s, string.rep('\0', 10))
+
+    -- test that nbytes is required for a file that is not a regular file
+    err = assert.throws(pread, f)
+    f:close()
+    assert.match(err, 'nbytes is required for a non-regular file')
+end
+
 function testcase.pread_fails_on_write_only_descriptor()
     local name = os.tmpname()
     local f = assert(io.open(name, 'w'))
