@@ -99,20 +99,56 @@ static int pcall_pread_lua(lua_State *L)
     return 2;
 }
 
+/**
+ * @brief tofile returns the FILE of the file object at idx, or NULL if the
+ * file object is closed.
+ * @param L
+ * @param idx
+ * @return FILE*
+ */
+static FILE *tofile(lua_State *L, int idx)
+{
+    FILE **fp = lauxh_checkfilep(L, idx);
+#if LUA_VERSION_NUM >= 502
+    // NOTE: Lua 5.2 or later keeps the FILE after fclose and marks the stream
+    // as closed by setting closef to NULL. the FILE must not be used then.
+    if (((luaL_Stream *)lua_touserdata(L, idx))->closef == NULL) {
+        return NULL;
+    }
+#endif
+    // NOTE: Lua 5.1 and LuaJIT set the FILE to NULL when the file is closed.
+    return *fp;
+}
+
 static int pread_lua(lua_State *L)
 {
-    // if the first argument is integer, then treat as file descriptor.
-    // otherwise, treat as file object and get file descriptor from it.
-    int fd = (lauxh_isint(L, 1)) ? lauxh_checkint(L, 1) : lauxh_fileno(L, 1);
-    lua_Integer nbyte  = lauxh_optinteger(L, 2, -1);
-    lua_Integer offset = lauxh_optinteger(L, 3, -1);
+    int isfile         = !lauxh_isint(L, 1);
+    int fd             = -1;
+    FILE *fp           = NULL;
+    lua_Integer nbyte  = 0;
+    lua_Integer offset = 0;
     struct stat st     = {0};
     off_t remain       = 0;
+
+    // if the first argument is integer, then treat as file descriptor.
+    // otherwise, treat as file object and get file descriptor from it.
+    if (!isfile) {
+        fd = lauxh_checkint(L, 1);
+    } else if ((fp = tofile(L, 1))) {
+        fd = fileno(fp);
+    }
+    nbyte  = lauxh_optinteger(L, 2, -1);
+    offset = lauxh_optinteger(L, 3, -1);
 
     if (nbyte == 0) {
         // ignore zero
         lua_pushnil(L);
         return 1;
+    } else if (isfile && !fp) {
+        // closed file object
+        lua_pushnil(L);
+        lua_errno_new(L, EBADF, "pread");
+        return 2;
     }
 
     if (offset < 0) {

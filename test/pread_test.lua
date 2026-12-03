@@ -91,6 +91,31 @@ function testcase.pread_eof_at_exact_file_size()
     assert.is_true(again)
 end
 
+function testcase.pread_fails_on_closed_file()
+    local f = assert(io.tmpfile())
+    f:write('hello pread world')
+    f:close()
+
+    -- test that a closed file returns EBADF without using its file descriptor
+    for _, offset in ipairs({
+        false,
+        0,
+    }) do
+        local s, err, again = pread(f, 5, offset or nil)
+        assert.is_nil(s)
+        assert.is_nil(again)
+        assert.re_match(err, 'EBADF.+pread')
+    end
+
+    -- test that arguments are checked and zero bytes are ignored before that
+    local err = assert.throws(pread, f, 'x')
+    assert.match(err, 'integer expected, got string')
+    local s, perr, again = pread(f, 0)
+    assert.is_nil(s)
+    assert.is_nil(perr)
+    assert.is_nil(again)
+end
+
 function testcase.pread_fails_on_write_only_descriptor()
     local name = os.tmpname()
     local f = assert(io.open(name, 'w'))
