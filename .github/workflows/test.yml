@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/mah0x211/lua-ci:latest
+      options: --device /dev/rtc0
     strategy:
       matrix:
         lua-version:

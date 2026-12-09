@@ -1,5 +1,6 @@
 local testcase = require('testcase')
 local assert = require('assert')
+local nonblock = require('testcase.nonblock')
 local pread = require('io.pread')
 
 function testcase.pread()
@@ -194,6 +195,51 @@ function testcase.pread_fails_on_negative_arguments()
     assert.re_match(err, 'EINVAL.+pread')
 end
 
+function testcase.pread_reads_data_larger_than_buffer_size()
+    local data = string.rep('0123456789abcdef', 4096)
+    local f = assert(io.tmpfile())
+    f:write(data)
+
+    -- test that data larger than LUAL_BUFFERSIZE is read
+    local s, err, again = pread(f, nil, 0)
+    assert.is_nil(err)
+    assert.is_nil(again)
+    assert.equal(s, data)
+
+    s, err, again = pread(f, 10000, 100)
+    f:close()
+    assert.is_nil(err)
+    assert.is_nil(again)
+    assert.equal(s, data:sub(101, 10100))
+end
+
+function testcase.pread_fails_on_flush_error()
+    local f = io.open('/dev/full', 'w')
+    if not f then
+        -- /dev/full is not available on this platform
+        return
+    end
+
+    -- test that a failure to flush the buffered data returns the error
+    f:write('x')
+    local s, err, again = pread(f, 1, 0)
+    f:close()
+    assert.is_nil(s)
+    assert.is_nil(again)
+    assert.re_match(err, 'ENOSPC.+fflush')
+end
+
+function testcase.pread_fails_on_memory_allocation()
+    local f = assert(io.open('/dev/zero', 'r'))
+
+    -- test that a failure to allocate the read buffer returns ENOMEM
+    local s, err, again = pread(f, 0x1FFFFFFFFFFFFF, 0)
+    f:close()
+    assert.is_nil(s)
+    assert.is_nil(again)
+    assert.re_match(err, 'ENOMEM.+pread')
+end
+
 function testcase.pread_fails_on_write_only_descriptor()
     local name = os.tmpname()
     local f = assert(io.open(name, 'w'))
@@ -207,4 +253,23 @@ function testcase.pread_fails_on_write_only_descriptor()
     assert.is_nil(s)
     assert.is_nil(again)
     assert.re_match(err, 'EBADF.+pread')
+end
+
+function testcase.pread_returns_again_on_nonblocking_device()
+    local f, err = io.open('/dev/rtc0', 'r')
+    if not f then
+        print('skip: this test cannot be run on this platform: ' .. err)
+        return
+    end
+
+    -- test that return again if no data is available on a non-blocking file.
+    -- /dev/rtc0 has no data to read unless its interrupts are enabled, and
+    -- the read size must be at least sizeof(unsigned int).
+    assert.is_false(nonblock(f, true))
+    local s, again
+    s, err, again = pread(f, 8, 0)
+    f:close()
+    assert.is_nil(s)
+    assert.is_nil(err)
+    assert.is_true(again)
 end
