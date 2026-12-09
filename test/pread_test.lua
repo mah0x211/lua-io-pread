@@ -1,6 +1,9 @@
 local testcase = require('testcase')
 local assert = require('assert')
+local fork = require('testcase.fork')
 local nonblock = require('testcase.nonblock')
+local nosigchld = require('testcase.nosigchld')
+local timer = require('testcase.timer')
 local pread = require('io.pread')
 
 function testcase.pread()
@@ -269,6 +272,34 @@ function testcase.pread_returns_again_on_nonblocking_device()
     local s, again
     s, err, again = pread(f, 8, 0)
     f:close()
+    assert.is_nil(s)
+    assert.is_nil(err)
+    assert.is_true(again)
+end
+
+function testcase.pread_returns_again_on_interrupted_read()
+    local f, err = io.open('/dev/rtc0', 'r')
+    if not f then
+        print('skip: this test cannot be run on this platform: ' .. err)
+        return
+    end
+
+    -- test that return again if a blocking read is interrupted by a signal.
+    -- /dev/rtc0 blocks on read because it has no data unless its interrupts
+    -- are enabled. The child exits after 50 ms, and its SIGCHLD is handled
+    -- without SA_RESTART, so pread(2) fails with EINTR.
+    assert(nosigchld(true))
+    local p = assert(fork())
+    if p:is_child() then
+        timer.sleep(0.05)
+        os.exit(0)
+    end
+
+    local s, again
+    s, err, again = pread(f, 8, 0)
+    f:close()
+    p:wait()
+    assert(nosigchld(false))
     assert.is_nil(s)
     assert.is_nil(err)
     assert.is_true(again)

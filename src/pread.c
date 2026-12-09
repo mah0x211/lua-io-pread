@@ -39,8 +39,9 @@
  * @brief pcall_pread_lua read data from file descriptor with pread syscall.
  * this function will push the following values to the stack.
  *  1. string or nil: read data or nil if failed.
- *  2. any: error message or nil if success or EAGAIN.
- *  3. boolean: true if EAGAIN.
+ *  2. any: error message or nil if success, EOF, EAGAIN, EWOULDBLOCK or
+ *     EINTR.
+ *  3. boolean: true if EOF, EAGAIN, EWOULDBLOCK or EINTR.
  * @param L
  * @return int
  */
